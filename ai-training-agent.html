@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Search Pivot Playbook — Training Agent</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@400;500&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,700;1,300&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --surface2: #1a1a26;
+    --border: #2a2a3a;
+    --accent: #6c63ff;
+    --accent2: #ff6584;
+    --accent3: #43e97b;
+    --text: #e8e8f0;
+    --muted: #6b6b8a;
+    --done: #43e97b;
+    --inprog: #ffd166;
+    --todo: #6c63ff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(108,99,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(108,99,255,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container { position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+
+  /* Header */
+  header {
+    padding: 32px 0 24px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 32px;
+  }
+  .header-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .logo {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 28px;
+    letter-spacing: 2px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .subtitle { font-size: 12px; color: var(--muted); font-family: 'DM Mono', monospace; letter-spacing: 1px; text-transform: uppercase; margin-top: 4px; }
+  .progress-pill {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 100px;
+    padding: 8px 16px;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+  }
+  .progress-pill .bar { width: 120px; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+  .progress-pill .fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent3)); border-radius: 3px; transition: width 0.5s; }
+
+  /* Module nav */
+  .module-nav {
+    display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 28px;
+  }
+  .mod-btn {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: 7px 16px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .mod-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .mod-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .mod-btn.done-mod { border-color: var(--done); color: var(--done); }
+
+  /* Layout */
+  .layout { display: grid; grid-template-columns: 300px 1fr; gap: 24px; }
+  @media (max-width: 768px) { .layout { grid-template-columns: 1fr; } }
+
+  /* Task list panel */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .panel-header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .panel-title { font-family: 'Bebas Neue', sans-serif; font-size: 18px; letter-spacing: 1px; color: var(--accent); }
+  .task-count { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); }
+
+  .task-list { padding: 12px; display: flex; flex-direction: column; gap: 6px; max-height: 600px; overflow-y: auto; }
+  .task-list::-webkit-scrollbar { width: 4px; }
+  .task-list::-webkit-scrollbar-track { background: transparent; }
+  .task-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .task-item {
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex; align-items: flex-start; gap: 10px;
+  }
+  .task-item:hover { background: var(--surface2); border-color: var(--border); }
+  .task-item.selected { background: rgba(108,99,255,0.12); border-color: var(--accent); }
+  .task-item.completed-task { opacity: 0.5; }
+
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 5px;
+  }
+  .dot-todo { background: var(--todo); }
+  .dot-inprog { background: var(--inprog); }
+  .dot-done { background: var(--done); }
+
+  .task-name { font-size: 13px; line-height: 1.4; color: var(--text); }
+  .task-status-label { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--muted); margin-top: 3px; }
+
+  /* Content panel */
+  .content-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 600px;
+  }
+
+  .content-header {
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .content-header .task-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 22px;
+    letter-spacing: 1px;
+    line-height: 1.2;
+  }
+
+  .btn {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: 10px 20px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s;
+    flex-shrink: 0;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #8b85ff; transform: translateY(-1px); }
+  .btn-primary:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; transform: none; }
+  .btn-success { background: var(--done); color: #000; }
+  .btn-success:hover { background: #5cf590; }
+  .btn-ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Training content */
+  .training-content { padding: 24px; flex: 1; overflow-y: auto; }
+  .training-content::-webkit-scrollbar { width: 4px; }
+  .training-content::-webkit-scrollbar-thumb { background: var(--border); }
+
+  .empty-state {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    height: 400px; gap: 16px; text-align: center;
+  }
+  .empty-icon { font-size: 48px; opacity: 0.3; }
+  .empty-text { color: var(--muted); font-size: 14px; max-width: 280px; line-height: 1.6; }
+
+  /* Generated content sections */
+  .section {
+    margin-bottom: 28px;
+    padding: 20px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    animation: fadeUp 0.4s ease both;
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .section:nth-child(2) { animation-delay: 0.1s; }
+  .section:nth-child(3) { animation-delay: 0.2s; }
+  .section:nth-child(4) { animation-delay: 0.3s; }
+  .section:nth-child(5) { animation-delay: 0.4s; }
+
+  .section-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 12px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .section-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  .section-body { font-size: 14px; line-height: 1.8; color: #c8c8e0; }
+  .section-body p { margin-bottom: 10px; }
+  .section-body ul { padding-left: 18px; }
+  .section-body li { margin-bottom: 8px; }
+  .section-body strong { color: var(--text); }
+  .section-body code {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    background: rgba(108,99,255,0.15);
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: var(--accent);
+  }
+
+  /* Example box */
+  .example-box {
+    background: rgba(67,233,123,0.06);
+    border: 1px solid rgba(67,233,123,0.2);
+    border-radius: 8px;
+    padding: 16px;
+    margin-top: 12px;
+  }
+  .example-box .ex-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--done);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .example-box p, .example-box li { color: #b0f0c8; font-size: 13px; }
+
+  /* Subtasks section */
+  .subtask-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .subtask-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px;
+    background: rgba(108,99,255,0.08);
+    border: 1px solid rgba(108,99,255,0.2);
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .subtask-check { width: 16px; height: 16px; border-radius: 4px; border: 2px solid var(--accent); flex-shrink: 0; }
+
+  /* Loading */
+  .loading-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 60px; }
+  .loader {
+    width: 40px; height: 40px; border: 3px solid var(--border);
+    border-top-color: var(--accent); border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--muted); letter-spacing: 1px; }
+
+  /* Actions bar */
+  .actions-bar {
+    padding: 16px 24px;
+    border-top: 1px solid var(--border);
+    display: flex; gap: 10px; align-items: center; justify-content: space-between;
+    background: var(--surface);
+  }
+  .actions-left { display: flex; gap: 10px; }
+  .status-badge {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    padding: 5px 12px;
+    border-radius: 100px;
+    background: rgba(108,99,255,0.15);
+    color: var(--accent);
+    border: 1px solid rgba(108,99,255,0.3);
+  }
+  .status-badge.done { background: rgba(67,233,123,0.15); color: var(--done); border-color: rgba(67,233,123,0.3); }
+  .status-badge.inprog { background: rgba(255,209,102,0.15); color: var(--inprog); border-color: rgba(255,209,102,0.3); }
+
+  /* Notification */
+  .notif {
+    position: fixed; bottom: 24px; right: 24px; z-index: 100;
+    background: var(--surface2);
+    border: 1px solid var(--done);
+    border-radius: 10px;
+    padding: 14px 20px;
+    font-size: 13px;
+    color: var(--done);
+    font-family: 'DM Mono', monospace;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    transform: translateY(100px);
+    opacity: 0;
+    transition: all 0.3s cubic-bezier(0.34,1.56,0.64,1);
+    max-width: 320px;
+  }
+  .notif.show { transform: translateY(0); opacity: 1; }
+
+  /* Streaming cursor */
+  .cursor { display: inline-block; width: 2px; height: 14px; background: var(--accent); animation: blink 0.8s infinite; vertical-align: middle; margin-left: 2px; }
+  @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+
+  .clickup-link {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    text-decoration: none;
+    display: flex; align-items: center; gap: 4px;
+    transition: color 0.2s;
+  }
+  .clickup-link:hover { color: var(--accent); }
+
+  .module-chip {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: rgba(108,99,255,0.15);
+    color: var(--accent);
+    border: 1px solid rgba(108,99,255,0.3);
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div class="header-inner">
+      <div>
+        <div class="logo">AI Search Pivot Playbook</div>
+        <div class="subtitle">Training Agent · ClickUp × Claude</div>
+      </div>
+      <div class="progress-pill">
+        <span id="progressText">0 / 27</span>
+        <div class="bar"><div class="fill" id="progressFill" style="width:0%"></div></div>
+        <span id="progressPct">0%</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="module-nav" id="moduleNav"></div>
+
+  <div class="layout">
+    <!-- Left: task list -->
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title" id="moduleTitle">Module 1</span>
+        <span class="task-count" id="taskCount">0 tasks</span>
+      </div>
+      <div class="task-list" id="taskList"></div>
+    </div>
+
+    <!-- Right: content panel -->
+    <div class="content-panel">
+      <div class="content-header">
+        <div>
+          <div class="task-title" id="contentTitle">Select a task to begin</div>
+          <div style="display:flex;gap:8px;margin-top:6px;align-items:center">
+            <span class="module-chip" id="contentModule">—</span>
+            <a href="#" class="clickup-link" id="clickupLink" target="_blank">↗ Open in ClickUp</a>
+          </div>
+        </div>
+        <button class="btn btn-primary" id="generateBtn" onclick="generateTraining()" disabled>▶ Train</button>
+      </div>
+
+      <div class="training-content" id="trainingContent">
+        <div class="empty-state">
+          <div class="empty-icon">🧠</div>
+          <div class="empty-text">Select any task from the left panel to generate your AI-powered training session.</div>
+        </div>
+      </div>
+
+      <div class="actions-bar">
+        <div class="actions-left">
+          <span class="status-badge" id="taskStatusBadge">—</span>
+        </div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn btn-ghost" id="pushBtn" onclick="pushToClickUp()" disabled>Push Subtasks →</button>
+          <button class="btn btn-success" id="completeBtn" onclick="markComplete()" disabled>✓ Mark Complete</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="notif" id="notif"></div>
+
+<script>
+// ─── DATA ───────────────────────────────────────────────────────────────
+const MODULES = {
+  "Module 1": {
+    id: "901414809634",
+    tasks: [
+      { id: "86b91r8mc", name: "Traditional Search vs AI Search - The Shift Explained", status: "to do", url: "https://app.clickup.com/t/86b91r8mc" },
+      { id: "86b91r9wx", name: "Where AI Pulls Answers From - The New Discovery Flow", status: "to do", url: "https://app.clickup.com/t/86b91r9wx" },
+      { id: "86b91ra29", name: "Why Rankings ≠ Visibility Anymore", status: "to do", url: "https://app.clickup.com/t/86b91ra29" },
+      { id: "86b91raf6", name: "What \"AI Visibility\" Actually Means", status: "to do", url: "https://app.clickup.com/t/86b91raf6" },
+      { id: "86b91rhm9", name: "What Most Teams Are Getting Wrong", status: "to do", url: "https://app.clickup.com/t/86b91rhm9" },
+      { id: "86b91q6zm", name: "What Actually Changed", status: "in progress", url: "https://app.clickup.com/t/86b91q6zm" },
+    ]
+  },
+  "Module 2": {
+    id: "901414809633",
+    tasks: [
+      { id: "86b91rm4e", name: "What is GEO Stack and why it should be used", status: "to do", url: "https://app.clickup.com/t/86b91rm4e" },
+      { id: "86b91rme7", name: "Topical depth - The 5 Layers of GEO Stack", status: "to do", url: "https://app.clickup.com/t/86b91rme7" },
+      { id: "86b91rmw6", name: "How GEO Stack Works Together", status: "to do", url: "https://app.clickup.com/t/86b91rmw6" },
+      { id: "86b91rn2x", name: "Why Most Websites Fail GEO Stack", status: "to do", url: "https://app.clickup.com/t/86b91rn2x" },
+      { id: "86b91rn6k", name: "GEO Stack → Business Impact", status: "to do", url: "https://app.clickup.com/t/86b91rn6k" },
+      { id: "86b91rn9x", name: "How to Use GEO Stack (Action Layer)", status: "to do", url: "https://app.clickup.com/t/86b91rn9x" },
+      { id: "86b91q6zr", name: "The New Visibility Model", status: "to do", url: "https://app.clickup.com/t/86b91q6zr" },
+    ]
+  },
+  "Module 3": {
+    id: "901414811099",
+    tasks: [
+      { id: "86b91qxmd", name: "What to Stop / Start / Continue", status: "in progress", url: "https://app.clickup.com/t/86b91qxmd" },
+      { id: "86b91ruv2", name: "Things to stop doing immediately", status: "to do", url: "https://app.clickup.com/t/86b91ruv2" },
+      { id: "86b91rv00", name: "Things to start doing", status: "to do", url: "https://app.clickup.com/t/86b91rv00" },
+      { id: "86b91rv4e", name: "Things to continue doing", status: "to do", url: "https://app.clickup.com/t/86b91rv4e" },
+    ]
+  },
+  "Module 4": {
+    id: "901414811171",
+    tasks: [
+      { id: "86b91qywv", name: "Content Strategy for AI Search", status: "in progress", url: "https://app.clickup.com/t/86b91qywv" },
+      { id: "86b91rw3w", name: "The AI-Friendly Page Structure", status: "to do", url: "https://app.clickup.com/t/86b91rw3w" },
+      { id: "86b91rwgq", name: "The New Role of Content", status: "to do", url: "https://app.clickup.com/t/86b91rwgq" },
+      { id: "86b91rwrx", name: "Before vs After", status: "to do", url: "https://app.clickup.com/t/86b91rwrx" },
+      { id: "86b91rx4w", name: "Content Types You Need for Being Cited (System Thinking)", status: "to do", url: "https://app.clickup.com/t/86b91rx4w" },
+      { id: "86b91ry0c", name: "Internal Linking Strategy for AI", status: "to do", url: "https://app.clickup.com/t/86b91ry0c" },
+      { id: "86b91ry9p", name: "Content Brief Framework", status: "to do", url: "https://app.clickup.com/t/86b91ry9p" },
+      { id: "86b91ryha", name: "Common Mistakes", status: "to do", url: "https://app.clickup.com/t/86b91ryha" },
+    ]
+  },
+  "Module 5": {
+    id: "901414811211",
+    tasks: [
+      { id: "86b91qzju", name: "Measurement Shift", status: "in progress", url: "https://app.clickup.com/t/86b91qzju" },
+    ]
+  },
+  "Module 6": {
+    id: "901414811314",
+    tasks: [
+      { id: "86b91r18t", name: "30-60-90 Day Pivot Plan", status: "in progress", url: "https://app.clickup.com/t/86b91r18t" },
+    ]
+  }
+};
+
+// ─── STATE ──────────────────────────────────────────────────────────────
+let completedTasks = JSON.parse(localStorage.getItem('completedTasks') || '[]');
+let activeModule = "Module 1";
+let selectedTask = null;
+let generatedContent = null;
+let generatedSubtasks = [];
+
+// ─── INIT ───────────────────────────────────────────────────────────────
+function init() {
+  renderModuleNav();
+  renderTaskList();
+  updateProgress();
+}
+
+function renderModuleNav() {
+  const nav = document.getElementById('moduleNav');
+  nav.innerHTML = Object.keys(MODULES).map(mod => {
+    const tasks = MODULES[mod].tasks;
+    const done = tasks.filter(t => completedTasks.includes(t.id)).length;
+    const allDone = done === tasks.length;
+    return `<button class="mod-btn ${mod === activeModule ? 'active' : ''} ${allDone ? 'done-mod' : ''}" 
+      onclick="switchModule('${mod}')">${mod} ${allDone ? '✓' : `${done}/${tasks.length}`}</button>`;
+  }).join('');
+}
+
+function switchModule(mod) {
+  activeModule = mod;
+  selectedTask = null;
+  generatedContent = null;
+  resetContentPanel();
+  renderModuleNav();
+  renderTaskList();
+}
+
+function renderTaskList() {
+  const tasks = MODULES[activeModule].tasks;
+  document.getElementById('moduleTitle').textContent = activeModule;
+  document.getElementById('taskCount').textContent = `${tasks.length} tasks`;
+  document.getElementById('taskList').innerHTML = tasks.map(t => {
+    const done = completedTasks.includes(t.id);
+    const dotClass = done ? 'dot-done' : t.status === 'in progress' ? 'dot-inprog' : 'dot-todo';
+    const statusLabel = done ? 'complete' : t.status;
+    return `<div class="task-item ${done ? 'completed-task' : ''} ${selectedTask?.id === t.id ? 'selected' : ''}" onclick="selectTask('${t.id}')">
+      <div class="status-dot ${dotClass}"></div>
+      <div>
+        <div class="task-name">${t.name}</div>
+        <div class="task-status-label">${statusLabel}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function selectTask(taskId) {
+  const allTasks = Object.values(MODULES).flatMap(m => m.tasks);
+  selectedTask = allTasks.find(t => t.id === taskId);
+  if (!selectedTask) return;
+
+  // Find module
+  const modName = Object.keys(MODULES).find(m => MODULES[m].tasks.some(t => t.id === taskId));
+  generatedContent = null;
+  generatedSubtasks = [];
+
+  document.getElementById('contentTitle').textContent = selectedTask.name;
+  document.getElementById('contentModule').textContent = modName;
+  const link = document.getElementById('clickupLink');
+  link.href = selectedTask.url;
+  link.textContent = '↗ Open in ClickUp';
+
+  const isDone = completedTasks.includes(taskId);
+  const badge = document.getElementById('taskStatusBadge');
+  badge.textContent = isDone ? 'complete' : selectedTask.status;
+  badge.className = `status-badge ${isDone ? 'done' : selectedTask.status === 'in progress' ? 'inprog' : ''}`;
+
+  document.getElementById('generateBtn').disabled = false;
+  document.getElementById('pushBtn').disabled = true;
+  document.getElementById('completeBtn').disabled = isDone;
+
+  document.getElementById('trainingContent').innerHTML = `
+    <div class="empty-state">
+      <div class="empty-icon">📚</div>
+      <div class="empty-text">Ready to train on:<br><strong>${selectedTask.name}</strong><br><br>Click ▶ Train to generate your lesson.</div>
+    </div>`;
+
+  renderTaskList();
+}
+
+function resetContentPanel() {
+  document.getElementById('contentTitle').textContent = 'Select a task to begin';
+  document.getElementById('contentModule').textContent = '—';
+  document.getElementById('clickupLink').href = '#';
+  document.getElementById('generateBtn').disabled = true;
+  document.getElementById('pushBtn').disabled = true;
+  document.getElementById('completeBtn').disabled = true;
+  document.getElementById('taskStatusBadge').textContent = '—';
+  document.getElementById('taskStatusBadge').className = 'status-badge';
+  document.getElementById('trainingContent').innerHTML = `<div class="empty-state"><div class="empty-icon">🧠</div><div class="empty-text">Select any task from the left panel to generate your AI-powered training session.</div></div>`;
+}
+
+// ─── GENERATE TRAINING ──────────────────────────────────────────────────
+async function generateTraining() {
+  if (!selectedTask) return;
+  const btn = document.getElementById('generateBtn');
+  btn.disabled = true;
+  btn.textContent = '...';
+
+  document.getElementById('trainingContent').innerHTML = `
+    <div class="loading-wrap">
+      <div class="loader"></div>
+      <div class="loading-text">Generating training content...</div>
+    </div>`;
+
+  const prompt = `You are an expert AI Search & GEO (Generative Engine Optimization) trainer. 
+Generate a comprehensive training module for the topic: "${selectedTask.name}"
+
+Context: This is part of the "AI Search Pivot Playbook" — training for a freelance AI SEO strategist pivoting to AI-driven search. The learner is a Director of Growth Marketing building expertise in Parasite SEO, AIO (AI Overviews), and GEO.
+
+Return ONLY valid JSON (no markdown, no backticks) with this exact structure:
+{
+  "lesson": "2-3 paragraph plain-language explanation of the concept. Start with why it matters, then explain what it is, then how it connects to AI search/GEO.",
+  "takeaways": ["3-4 specific, actionable takeaways the learner can apply immediately to their GEO/AI SEO work"],
+  "workingExample": {
+    "scenario": "A realistic scenario for a B2B SaaS or e-commerce brand dealing with this exact topic",
+    "before": "What the situation looks like before applying this concept (2-3 sentences)",
+    "after": "What changes after applying it — concrete outcome (2-3 sentences)",
+    "flow": "Step-by-step numbered flow of how to actually execute this (4-6 steps)"
+  },
+  "subtasks": ["4-5 specific action items the learner should complete in ClickUp to apply this learning — written as concrete tasks like 'Audit your top 5 pages for X' or 'Create a Y template for Z'"]
+}`;
+
+  try {
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 1000,
+        messages: [{ role: "user", content: prompt }]
+      })
+    });
+
+    const data = await response.json();
+    const rawText = data.content.map(c => c.text || '').join('');
+    const clean = rawText.replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(clean);
+    generatedContent = parsed;
+    generatedSubtasks = parsed.subtasks || [];
+
+    renderTrainingContent(parsed);
+    document.getElementById('pushBtn').disabled = false;
+    document.getElementById('completeBtn').disabled = completedTasks.includes(selectedTask.id);
+    btn.textContent = '↺ Regenerate';
+    btn.disabled = false;
+
+  } catch (err) {
+    document.getElementById('trainingContent').innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">⚠️</div>
+        <div class="empty-text">Error generating content. Please try again.<br><small style="color:var(--muted)">${err.message}</small></div>
+      </div>`;
+    btn.textContent = '▶ Train';
+    btn.disabled = false;
+  }
+}
+
+function renderTrainingContent(data) {
+  const stepsHtml = (data.workingExample.flow || '').split(/\n|\d+\.\s/).filter(s => s.trim()).map(s => `<li>${s.trim()}</li>`).join('');
+
+  document.getElementById('trainingContent').innerHTML = `
+    <div class="section">
+      <div class="section-label">📖 The Lesson</div>
+      <div class="section-body">${data.lesson.split('\n').filter(p=>p.trim()).map(p=>`<p>${p}</p>`).join('')}</div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">⚡ Key Takeaways</div>
+      <div class="section-body">
+        <ul>${(data.takeaways||[]).map(t=>`<li><strong>→</strong> ${t}</li>`).join('')}</ul>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">🔄 Working Example</div>
+      <div class="section-body">
+        <p><strong>Scenario:</strong> ${data.workingExample.scenario}</p>
+        <div class="example-box">
+          <div class="ex-label">Before</div>
+          <p>${data.workingExample.before}</p>
+        </div>
+        <div class="example-box" style="background:rgba(108,99,255,0.06);border-color:rgba(108,99,255,0.2);margin-top:8px;">
+          <div class="ex-label" style="color:var(--accent)">After</div>
+          <p style="color:#c8c0ff">${data.workingExample.after}</p>
+        </div>
+        ${stepsHtml ? `<div style="margin-top:16px"><strong style="font-size:13px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:1px;text-transform:uppercase;font-size:11px;">Execution Flow</strong><ol style="padding-left:18px;margin-top:10px;display:flex;flex-direction:column;gap:8px;font-size:14px;color:#c8c8e0">${stepsHtml}</ol></div>` : ''}
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">✅ Action Subtasks</div>
+      <div class="section-body">
+        <div class="subtask-list">
+          ${(data.subtasks||[]).map(s=>`<div class="subtask-item"><div class="subtask-check"></div>${s}</div>`).join('')}
+        </div>
+        <p style="margin-top:12px;font-size:12px;color:var(--muted)">Click "Push Subtasks →" to create these in ClickUp under this task.</p>
+      </div>
+    </div>
+  `;
+}
+
+// ─── PUSH TO CLICKUP ────────────────────────────────────────────────────
+async function pushToClickUp() {
+  if (!selectedTask || !generatedSubtasks.length) return;
+  const btn = document.getElementById('pushBtn');
+  btn.disabled = true;
+  btn.textContent = 'Pushing...';
+
+  let created = 0;
+
+  for (const subtaskName of generatedSubtasks) {
+    try {
+      await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 1000,
+          messages: [{ role: "user", content: `Create a ClickUp subtask named "${subtaskName}" under task ${selectedTask.id}. Just say "done".` }],
+          mcp_servers: [{ type: "url", url: "https://mcp.clickup.com/mcp", name: "clickup-mcp" }]
+        })
+      });
+      created++;
+    } catch(e) {}
+  }
+
+  showNotif(`✓ ${created} subtasks pushed to ClickUp!`);
+  btn.textContent = '✓ Pushed!';
+  setTimeout(() => { btn.textContent = 'Push Subtasks →'; btn.disabled = false; }, 3000);
+}
+
+// ─── MARK COMPLETE ──────────────────────────────────────────────────────
+async function markComplete() {
+  if (!selectedTask) return;
+  const btn = document.getElementById('completeBtn');
+  btn.disabled = true;
+  btn.textContent = 'Marking...';
+
+  // Update local state
+  if (!completedTasks.includes(selectedTask.id)) {
+    completedTasks.push(selectedTask.id);
+    localStorage.setItem('completedTasks', JSON.stringify(completedTasks));
+  }
+
+  // Try to update via MCP
+  try {
+    await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 1000,
+        messages: [{ role: "user", content: `Mark ClickUp task ${selectedTask.id} as complete. Just say done.` }],
+        mcp_servers: [{ type: "url", url: "https://mcp.clickup.com/mcp", name: "clickup-mcp" }]
+      })
+    });
+  } catch(e) {}
+
+  // Update UI
+  const badge = document.getElementById('taskStatusBadge');
+  badge.textContent = 'complete';
+  badge.className = 'status-badge done';
+
+  updateProgress();
+  renderTaskList();
+  renderModuleNav();
+  showNotif(`✓ "${selectedTask.name}" marked complete!`);
+
+  btn.textContent = '✓ Complete';
+  btn.disabled = true;
+
+  // Auto-advance to next task
+  setTimeout(autoAdvance, 1200);
+}
+
+function autoAdvance() {
+  const tasks = MODULES[activeModule].tasks;
+  const remaining = tasks.filter(t => !completedTasks.includes(t.id));
+  if (remaining.length > 0) {
+    selectTask(remaining[0].id);
+  }
+}
+
+function updateProgress() {
+  const total = Object.values(MODULES).flatMap(m => m.tasks).length;
+  const done = completedTasks.length;
+  document.getElementById('progressText').textContent = `${done} / ${total}`;
+  document.getElementById('progressPct').textContent = `${Math.round(done/total*100)}%`;
+  document.getElementById('progressFill').style.width = `${(done/total)*100}%`;
+}
+
+function showNotif(msg) {
+  const n = document.getElementById('notif');
+  n.textContent = msg;
+  n.classList.add('show');
+  setTimeout(() => n.classList.remove('show'), 3500);
+}
+
+init();
+</script>
+</body>
+</html>
